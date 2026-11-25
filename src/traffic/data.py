@@ -4,7 +4,9 @@ Each site has its own level and mix of patterns:
   - daily curve: low overnight, a commute bump, an evening peak
   - business sites are busy on weekdays, residential sites in evenings and weekends
   - a stadium site gets big spikes on scheduled game nights (known in advance)
-  - slow growth, multiplicative noise, and a few maintenance windows where traffic drops to near zero
+  - slow growth and a few maintenance windows where traffic drops to near zero
+  - noise in two parts: persistent shocks that last hours (weather, an incident nearby), modelled as an
+    hourly AR(1) on the log scale, plus independent hour-to-hour noise
 """
 from __future__ import annotations
 
@@ -42,7 +44,11 @@ def make_traffic(n_sites: int = 30, seed: int = 5) -> pd.DataFrame:
         if kind == "stadium":
             night = pd.DatetimeIndex(ts.normalize()).isin(games) & (hour >= 18) & (hour <= 22)
             y = np.where(night, y * 3.5, y)
-        y = y * rng.lognormal(0, 0.08, len(ts))
+        shock = np.zeros(len(ts))
+        eps = rng.normal(0, 0.05, len(ts))
+        for i in range(1, len(ts)):
+            shock[i] = 0.93 * shock[i - 1] + eps[i]
+        y = y * np.exp(shock) * rng.lognormal(0, 0.05, len(ts))
         for _ in range(2):  # maintenance windows: 3 hours near zero
             k = rng.integers(24 * 14, len(ts) - 24 * 14)
             y[k:k + 3] *= 0.05
